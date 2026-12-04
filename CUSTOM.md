@@ -1,5 +1,22 @@
 # 本仓库定制说明（不会被上游同步覆盖）
 
+> ## ⚠️ 现状（2026-12-04）：本仓库不再承担任何自动任务
+>
+> **GitHub Actions 已清空 —— 一个 workflow 都不剩。** 上游同步（`sync-upstream.yml`）
+> 也删了，理由：GLaDOS 服务端已上 Turnstile（interaction-only），Python 路线
+> 永久失效，上游那套代码同步下来也跑不出分；本机 Playwright 方案是独立脚本，
+> 不依赖上游任何文件。同步除了制造 merge 噪音没有别的作用。
+>
+> **唯一还在跑的：本机 Windows 计划任务 `GLaDOS Checkin`，每天 08:40 跑
+> `local/run.bat` → `local/checkin.mjs`（Playwright + 系统 Chrome）。
+> 每天 2 分就是满额，别当 bug 修。** 日志在 `local/logs/checkin-YYYYMMDD.log`，
+> 每天推 PushPlus。
+>
+> 下面是历史记录，留着是为了哪天想翻旧账时能看懂当时的判断，**不代表当前配置**。
+> 青龙相关任务（id=227 已删、229 已停用）也都不在了。
+
+---
+
 > 上游：`Devilstore/Glados-Railgun-checkin`。本仓库在它之上只做**加法**，
 > 所有上游文件（`checkin.py` / `logging_config.py` / `requirements.txt` /
 > `.github/workflows/gladosCheck.yml`）都保持逐字节一致，
@@ -138,11 +155,13 @@ Unrecognized switch: --repo  (-h will show valid options)
 所以青龙上不能带命令行参数。wrapper 把配置塞进环境变量（`DISPATCH_REPO` 等）
 再调 `gh_dispatch.main()`；`gh_dispatch.py` 的 argparse 默认值都从这些环境变量读。
 
-> ⚠️ 青龙容器重建后必须恢复：`gh_dispatch.py`（**公共库，两个 wrapper 都 import 它**）、
-> `gh_dispatch_sync.py`、`gh_dispatch_pojie52.py` 回到 `/ql/scripts/`，
-> id=229 / 228 任务还在、`GH_DISPATCH_TOKEN` 还在。
-> （只有 id=227 那个任务随签到迁走删了，`gh_dispatch.py` 本体没删，别搞混。）
+> ⚠️ 青龙容器重建后必须恢复（**只剩 52pojie 这一条链**）：
+> `gh_dispatch.py`（**公共库**，`gh_dispatch_pojie52.py` import 它）+ `gh_dispatch_pojie52.py`
+> 回到 `/ql/scripts/`，id=228 任务还在、`GH_DISPATCH_TOKEN` 还在。
 > 否则 52pojie 那条链直接断（青龙 228 是它唯一的发令枪）。
+>
+> `gh_dispatch_sync.py` / `deploy/gh_dispatch_sync.py` 已于 2026-12-04 删除
+> （sync workflow 都没了，没有调度目标）；青龙 id=229 已停用。
 
 ## 一天到底签几次
 
@@ -159,24 +178,23 @@ Unrecognized switch: --repo  (-h will show valid options)
 标题 `GLaDOS 签到 MM-DD +N 分`，正文带剩余天数/总分。
 `run.bat` 不再按退出码决定是否推送。结果也留在 `local\logs\checkin-YYYYMMDD.log`。
 
-## 自动拉上游的逻辑
+## 每日流程（2026-12-04 起）
 
 ```
-00:20  GitHub schedule → sync upstream
-         ├─ 今天已同步过？ → 跳过（防"异常→同步→又异常"死循环）
-         ├─ 上游领先 0 个提交 → 打印 notice，什么都不做，等明天
-         ├─ 上游有新提交 → git merge upstream/master → git push
-         │                   └─ 只对齐代码，不触发任何签到
-         └─ 合并冲突 → git merge --abort，推送告警，等你人工处理
-
-08:40  本机计划任务 "GLaDOS Checkin" → local/run.bat → checkin.mjs
-         ├─ 已登录？否 → 退出码 2，日志提示 --login
+08:40  Windows 计划任务 "GLaDOS Checkin"
+       → local/run.bat → local/checkin.mjs（Playwright + 系统 Chrome）
+         ├─ 已登录？否 → 退出码 2，日志提示 node checkin.mjs --login
          ├─ 今天已签？是 → 直接退出 0（不点按钮）
          └─ 否则点按钮，按响应判 code=0 成功 / code=1 已签 / code=5 Turnstile 未过
-         然后 notify.mjs --daily 推 PushPlus（不论成败，带剩余天数/总分）
+       然后 notify.mjs --daily 推 PushPlus（不论成败，带剩余天数/总分）
+       日志：local/logs/checkin-YYYYMMDD.log
+
+除此之外没有任何定时任务。GitHub Actions 空，青龙无 GLaDOS 任务。
 ```
 
-### ⚠️ 为什么同步要用 SYNC_TOKEN 而不是 GITHUB_TOKEN
+### 为什么同步要用 SYNC_TOKEN 而不是 GITHUB_TOKEN（历史）
+
+> 同步逻辑已于 2026-12-04 删除，本节仅存档。
 
 2026-11-07/08 连续两天同步失败，报错：
 
