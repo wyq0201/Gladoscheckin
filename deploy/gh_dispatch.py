@@ -142,14 +142,19 @@ def main() -> int:
     env = os.environ.get
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=env("DISPATCH_REPO") or "wyq0201/Gladoscheckin")
-    # 默认值 2026-12-04 从 409103405（已删除的签到 workflow）改成 409103406（sync upstream）。
-    # 两个 wrapper 都靠 DISPATCH_WF 显式指定，这里的默认值只影响裸跑的情形，
-    # 指向 sync 至少是安全操作；指向已删的 id 会 404。
-    ap.add_argument("--wf", type=int, default=int(env("DISPATCH_WF") or 409103406))
+    # 2026-12-04：GLaDOS 仓库的 workflow 已全部删除，不再有默认目标。
+    # 必须由调用方显式给 --wf 或 DISPATCH_WF，否则直接退出 —— 免得裸跑撞 404，
+    # 也免得以后又有人把它指向一个已经不存在的 id。
+    ap.add_argument("--wf", type=int, default=env("DISPATCH_WF") or 0)
     ap.add_argument("--branch", default=env("DISPATCH_BRANCH") or "master")
-    ap.add_argument("--name", default=env("DISPATCH_NAME") or "sync upstream")
+    ap.add_argument("--name", default=env("DISPATCH_NAME") or "unknown")
     ap.add_argument("--wait", type=int, default=int(env("DISPATCH_WAIT") or 240))
     args = ap.parse_args()
+
+    if not args.wf:
+        log("ERROR: 未指定 --wf / DISPATCH_WF。GLaDOS 仓库已无 workflow，"
+            "这里没有安全默认值（52pojie 请用 gh_dispatch_pojie52.py）")
+        return 2
 
     name, repo, wf = args.name, args.repo, args.wf
     log(f"=== {name} ({repo} / {wf}) === 北京时间 "
