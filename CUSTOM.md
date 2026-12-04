@@ -24,19 +24,21 @@ workflow 里跑 `python custom_run.py`，不直接跑 `checkin.py`。
 | 谁 | 在哪 | 触发 | 干什么 |
 |---|---|---|---|
 | **本机签到** | `local/checkin.mjs` | Windows 计划任务 `GLaDOS Checkin`，每天 **08:40** | **唯一的签到入口**：真 Chrome 打开 `/console/checkin` → 等 Turnstile → 点按钮 |
-| **sync upstream** | `sync-upstream.yml` | **青龙面板 00:00（主）**、GitHub schedule（兜底）、手动 | 拉上游；有更新就 merge+push（不签到） |
-| ~~glados checkin~~ | `custom-checkin.yml` | — | **已 disabled**。纯 Python 路线（见下方「为什么搬走」） |
-| ~~glados watchdog~~ | `watchdog.yml` | — | **已 disabled**，职责被本机计划任务接走 |
-| ~~GLaDOS Check-in~~ | `gladosCheck.yml` | — | 上游自带，早就 disabled |
+| **sync upstream** | `sync-upstream.yml` | GitHub schedule（00:20，兜底）、手动 | 拉上游；有更新就 merge+push（不签到） |
+| ~~glados checkin~~ | `custom-checkin.yml` | — | **已删除**（2026-12-04）。纯 Python 路线，见下方「为什么搬走」 |
+| ~~glados watchdog~~ | `watchdog.yml` | — | **已删除**（2026-12-04），职责被本机计划任务接走 |
+| ~~GLaDOS Check-in~~ | `gladosCheck.yml` | — | **已删除**（2026-12-04），上游自带，早就 disabled |
+
+> 2026-12-04 清理：三个已停用的 workflow 文件已从仓库移除，GitHub 侧
+> workflow 记录同步消失。仓库里现在只剩 `sync-upstream.yml`。
+> 删它们的连带修改：`sync-upstream.yml` 里的 `dispatch_checkin` 输入和
+> `Trigger checkin with new code` 步骤一并删掉（否则会去 trigger 一个不存在的文件）。
 
 > 为什么签到搬走：2026-11-14 起 GLaDOS 给 `POST /api/user/checkin` 加了 Cloudflare
 > Turnstile（interaction-only，后台/无头都不下发 token）。Actions 的 Azure 机房 IP
 > 会被强制交互式挑战，纯 HTTP 一律 `code=5 Cloudflare verification failed`。
 > 同一台机器上用真浏览器，Turnstile 静默通过 —— 实测 `code=0/+2 分`、`code=1 已签到` 都正常。
 > 详见 `local/checkin.mjs` 顶部注释与当日工作日志。
-
-> ⚠️ `custom-checkin.yml` **刻意不挂 `on: push`**。
-> 否则每次改代码都会签一次，白白产生一堆「重复签到」的空跑。
 
 ### 为什么不用 GitHub 自带的 schedule（2026-11-11）
 
@@ -83,14 +85,20 @@ schedule 降级为兜底并同步挪到 00:20**（留着是因为青龙万一挂
 青龙的 `RandomDelay="300"` **只作用于 .js 任务**，`.py` 准点执行，不受影响。
 
 > **2026-11-17 更新：id=227 这个任务已经删了。** 签到整体搬到本机真浏览器后，
-> 它没有存在意义（调起来也只会得到 `code=5`）。要恢复 Actions 路线的话：
-> 1. GitHub 上把 `custom-checkin.yml` 重新 enable
-> 2. 青龙新建任务：`task gh_dispatch.py`，cron `0 40 8 * * *`
-> 3. 但**纯 Python 路线在 Turnstile 面前是死的**，恢复它大概率只是恢复一条必失败链路。
+> 它没有存在意义（调起来也只会得到 `code=5`）。
+>
+> **2026-12-04 更新：`custom-checkin.yml` 和 `deploy/gh_dispatch.py` 也已删除。**
+> 但**纯 Python 路线在 Turnstile 面前是死的** —— 就算从上游或 git 历史里把文件捞回来，
+> 恢复的也只是一条必失败链路。别走这条路。
 
 ### 同一套脚本也接了 sync upstream（id=229，2026-11-16）
 
 就是上面那张表里的 08:10 那一环（2026-11-16 已挪到 **00:00**），改用同一份 `gh_dispatch.py` 逻辑：
+
+> ⚠️ **2026-12-04 现状：青龙 id=229 已停用**。sync 目前只靠本文件的
+> `schedule: 20 0 * * *`（GitHub 侧，会被延迟 6 小时左右）。因为 sync 只对齐
+> 代码、跟签到分数无关，晚到不影响任何事，所以没再修。要恢复准点就跑
+> `PUT /api/crons/enable` 打开 229。
 
 | 项 | 值 |
 |---|---|
@@ -100,13 +108,12 @@ schedule 降级为兜底并同步挪到 00:20**（留着是因为青龙万一挂
 | 目标 | `wyq0201/Gladoscheckin` / workflow **409103406**（sync-upstream.yml）/ `master` |
 | 幂等 | 当天已有 run（不论脚本跑的还是自愈 dispatch 的）就跳过，与 sync 内部 Guard 语义一致 |
 
-时序：00:00 同步 → 有更新就 merge+push，**签到不跟着触发**（凌晨那个点日签
-是否已跨天不确定，万一判成重复签到，08:40 会因为「今天已跑过」而 skip，等于漏签）。
-08:40 青龙照常 dispatch 签到，拿到的就是刚同步好的代码。
-需要「改完立刻验证」时，手动 Run workflow 并勾 `dispatch_checkin`。
+时序：sync 拉上游 → 有更新就 merge+push，**只对齐代码，不触发签到**。
+签到由本机 08:40 的 `local/checkin.mjs` 独立完成，跟这份代码同步没有依赖
+（本机跑的是 Playwright 脚本，不是上游的 `checkin.py`）。
 
-**代价**：上游提交时间不固定（11-16 那批在 00:32~01:51），00:00 这一趟抓不到
-当天凌晨才提交的更新，得等下一个 00:00。兜底靠签到异常自愈时 dispatch sync。
+**代价**：上游提交时间不固定（11-16 那批在 00:32~01:51），00:20 这一趟抓不到
+当天凌晨才提交的更新，得等第二天。反正不影响签到，无所谓。
 
 ### 同一套脚本也接了 52pojie（id=228）
 
@@ -131,10 +138,11 @@ Unrecognized switch: --repo  (-h will show valid options)
 所以青龙上不能带命令行参数。wrapper 把配置塞进环境变量（`DISPATCH_REPO` 等）
 再调 `gh_dispatch.main()`；`gh_dispatch.py` 的 argparse 默认值都从这些环境变量读。
 
-> ⚠️ 青龙容器重建后必须恢复：`gh_dispatch_sync.py`、`gh_dispatch_pojie52.py`
-> 回到 `/ql/scripts/`、id=229 / 228 任务还在、`GH_DISPATCH_TOKEN` 还在。
-> （`gh_dispatch.py` 和 id=227 已随签到迁走一并删除，容器重建后不用再补。）
-> 否则同步退化成只剩 GitHub schedule（等于随机）。
+> ⚠️ 青龙容器重建后必须恢复：`gh_dispatch.py`（**公共库，两个 wrapper 都 import 它**）、
+> `gh_dispatch_sync.py`、`gh_dispatch_pojie52.py` 回到 `/ql/scripts/`，
+> id=229 / 228 任务还在、`GH_DISPATCH_TOKEN` 还在。
+> （只有 id=227 那个任务随签到迁走删了，`gh_dispatch.py` 本体没删，别搞混。）
+> 否则 52pojie 那条链直接断（青龙 228 是它唯一的发令枪）。
 
 ## 一天到底签几次
 
@@ -147,23 +155,25 @@ Unrecognized switch: --repo  (-h will show valid options)
 | profile 失效 | 退出码 2，日志提示重跑 `node checkin.mjs --login` |
 | Turnstile 没过 | 退出码 1，日志 `code=5` |
 
-不再有推送 —— Actions 那条链路已停，结果只看 `local\logs\checkin-YYYYMMDD.log`。
-需要推送就在 `checkin.mjs` 末尾加一个 PushPlus 调用，脚本结构留了位置。
+推送走 `local/notify.mjs --daily`，**每天必推**（exit 0 也推），
+标题 `GLaDOS 签到 MM-DD +N 分`，正文带剩余天数/总分。
+`run.bat` 不再按退出码决定是否推送。结果也留在 `local\logs\checkin-YYYYMMDD.log`。
 
 ## 自动拉上游的逻辑
 
 ```
-00:00  青龙 gh_dispatch_sync.py → dispatch sync upstream
+00:20  GitHub schedule → sync upstream
          ├─ 今天已同步过？ → 跳过（防"异常→同步→又异常"死循环）
          ├─ 上游领先 0 个提交 → 打印 notice，什么都不做，等明天
          ├─ 上游有新提交 → git merge upstream/master → git push
-         │                   └─ 签到不跟着触发（勾了 dispatch_checkin 才触发）
+         │                   └─ 只对齐代码，不触发任何签到
          └─ 合并冲突 → git merge --abort，推送告警，等你人工处理
 
 08:40  本机计划任务 "GLaDOS Checkin" → local/run.bat → checkin.mjs
          ├─ 已登录？否 → 退出码 2，日志提示 --login
          ├─ 今天已签？是 → 直接退出 0（不点按钮）
          └─ 否则点按钮，按响应判 code=0 成功 / code=1 已签 / code=5 Turnstile 未过
+         然后 notify.mjs --daily 推 PushPlus（不论成败，带剩余天数/总分）
 ```
 
 ### ⚠️ 为什么同步要用 SYNC_TOKEN 而不是 GITHUB_TOKEN

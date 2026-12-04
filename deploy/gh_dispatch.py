@@ -142,9 +142,12 @@ def main() -> int:
     env = os.environ.get
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=env("DISPATCH_REPO") or "wyq0201/Gladoscheckin")
-    ap.add_argument("--wf", type=int, default=int(env("DISPATCH_WF") or 409103405))
+    # 默认值 2026-12-04 从 409103405（已删除的签到 workflow）改成 409103406（sync upstream）。
+    # 两个 wrapper 都靠 DISPATCH_WF 显式指定，这里的默认值只影响裸跑的情形，
+    # 指向 sync 至少是安全操作；指向已删的 id 会 404。
+    ap.add_argument("--wf", type=int, default=int(env("DISPATCH_WF") or 409103406))
     ap.add_argument("--branch", default=env("DISPATCH_BRANCH") or "master")
-    ap.add_argument("--name", default=env("DISPATCH_NAME") or "GLaDOS")
+    ap.add_argument("--name", default=env("DISPATCH_NAME") or "sync upstream")
     ap.add_argument("--wait", type=int, default=int(env("DISPATCH_WAIT") or 240))
     args = ap.parse_args()
 
